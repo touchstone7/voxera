@@ -9,11 +9,13 @@ import {
     markTicketPending,
     resolveTicket,
     closeTicket,
+    getActiveTicketCategories,
 } from './api/ticketApi';
 import type {
     TicketResponse,
     TicketStatus as ApiTicketStatus,
     TicketCommentResponse,
+    TicketCategoryResponse,
 } from './api/ticketTypes';
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from './auth/useAuth';
@@ -273,6 +275,9 @@ export function AllTicketsPage() {
     const [statusFilter, setStatusFilter] = useState('All statuses');
     const [priorityFilter, setPriorityFilter] = useState('All priorities');
     const [categoryFilter, setCategoryFilter] = useState('All categories');
+    const [categories, setCategories] = useState<TicketCategoryResponse[]>([]);
+    const [categoriesLoading, setCategoriesLoading] = useState(true);
+    const [categoriesError, setCategoriesError] = useState('');
     const [selectedTicket, setSelectedTicket] = useState<TicketResponse | null>(null);
     const [detailLoading, setDetailLoading] = useState(false);
     const [detailError, setDetailError] = useState('');
@@ -428,10 +433,47 @@ export function AllTicketsPage() {
         };
     }, [accessToken, reloadKey]);
 
-    const categories = useMemo(
-        () => Array.from(new Set(tickets.map((ticket) => ticket.category))),
-        [tickets],
-    );
+    useEffect(() => {
+        let active = true;
+
+        async function loadCategories() {
+            if (!accessToken) {
+                setCategoriesError('Your session is unavailable. Please sign in again.');
+                setCategoriesLoading(false);
+                return;
+            }
+
+            setCategoriesLoading(true);
+            setCategoriesError('');
+            setCategories([]);
+
+            try {
+                const response = await getActiveTicketCategories(accessToken);
+
+                if (active) {
+                    setCategories(response);
+                }
+            } catch (err) {
+                if (active) {
+                    setCategoriesError(
+                        err instanceof Error
+                            ? err.message
+                            : 'Unable to load ticket categories.',
+                    );
+                }
+            } finally {
+                if (active) {
+                    setCategoriesLoading(false);
+                }
+            }
+        }
+
+        loadCategories();
+
+        return () => {
+            active = false;
+        };
+    }, [accessToken]);
 
     const filteredTickets = useMemo(() => {
         const query = search.trim().toLowerCase();
@@ -454,7 +496,7 @@ export function AllTicketsPage() {
 
             const matchesCategory =
                 categoryFilter === 'All categories' ||
-                ticket.category === categoryFilter;
+                ticket.categoryId === categoryFilter;
 
             return (
                 matchesSearch &&
@@ -682,16 +724,20 @@ export function AllTicketsPage() {
                             aria-label="Filter by category"
                             value={categoryFilter}
                             onChange={(event) => setCategoryFilter(event.target.value)}
+                            disabled={categoriesLoading}
                         >
                             <option value="All categories">All categories</option>
 
                             {categories.map((category) => (
-                                <option key={category} value={category}>
-                                    {category}
+                                <option key={category.categoryId} value={category.categoryId}>
+                                    {category.name}
                                 </option>
                             ))}
                         </select>
                     </div>
+                    {categoriesError && (
+                        <p role="alert">{categoriesError}</p>
+                    )}
                 </div>
 
                 <div className="agent-table-wrap">
@@ -1114,6 +1160,9 @@ export function TeamQueuePage() {
 
     const [priorityFilter, setPriorityFilter] = useState('All priorities');
     const [categoryFilter, setCategoryFilter] = useState('All categories');
+    const [categories, setCategories] = useState<TicketCategoryResponse[]>([]);
+    const [categoriesLoading, setCategoriesLoading] = useState(true);
+    const [categoriesError, setCategoriesError] = useState('');
 
     useEffect(() => {
         let active = true;
@@ -1156,6 +1205,48 @@ export function TeamQueuePage() {
         };
     }, [accessToken, reloadKey]);
 
+    useEffect(() => {
+        let active = true;
+
+        async function loadCategories() {
+            if (!accessToken) {
+                setCategoriesError('Your session is unavailable. Please sign in again.');
+                setCategoriesLoading(false);
+                return;
+            }
+
+            setCategoriesLoading(true);
+            setCategoriesError('');
+            setCategories([]);
+
+            try {
+                const response = await getActiveTicketCategories(accessToken);
+
+                if (active) {
+                    setCategories(response);
+                }
+            } catch (err) {
+                if (active) {
+                    setCategoriesError(
+                        err instanceof Error
+                            ? err.message
+                            : 'Unable to load ticket categories.',
+                    );
+                }
+            } finally {
+                if (active) {
+                    setCategoriesLoading(false);
+                }
+            }
+        }
+
+        loadCategories();
+
+        return () => {
+            active = false;
+        };
+    }, [accessToken]);
+
     const queueTickets = useMemo(
         () =>
             tickets.filter(
@@ -1164,11 +1255,6 @@ export function TeamQueuePage() {
                     isActiveTicket(ticket.status),
             ),
         [tickets],
-    );
-
-    const categories = useMemo(
-        () => Array.from(new Set(queueTickets.map((ticket) => ticket.category))),
-        [queueTickets],
     );
 
     const filteredTickets = useMemo(
@@ -1180,7 +1266,7 @@ export function TeamQueuePage() {
 
                 const matchesCategory =
                     categoryFilter === 'All categories' ||
-                    ticket.category === categoryFilter;
+                    ticket.categoryId === categoryFilter;
 
                 return matchesPriority && matchesCategory;
             }),
@@ -1350,11 +1436,13 @@ export function TeamQueuePage() {
                             value={categoryFilter}
                             onChange={(event) => setCategoryFilter(event.target.value)}
                             aria-label="Filter by category"
+                            disabled={categoriesLoading}
                         >
-                            <option>All categories</option>
+                            <option value="All categories">All categories</option>
+
                             {categories.map((category) => (
-                                <option key={category} value={category}>
-                                    {category.charAt(0) + category.slice(1).toLowerCase()}
+                                <option key={category.categoryId} value={category.categoryId}>
+                                    {category.name}
                                 </option>
                             ))}
                         </select>
@@ -1370,6 +1458,9 @@ export function TeamQueuePage() {
                                 </button>
                             )}
                     </div>
+                    {categoriesError && (
+                        <p role="alert">{categoriesError}</p>
+                    )}
                 </div>
 
                 {loading ? (
