@@ -428,6 +428,11 @@ export function AllTicketsPage() {
         };
     }, [accessToken, reloadKey]);
 
+    const categories = useMemo(
+        () => Array.from(new Set(tickets.map((ticket) => ticket.category))),
+        [tickets],
+    );
+
     const filteredTickets = useMemo(() => {
         const query = search.trim().toLowerCase();
 
@@ -678,14 +683,13 @@ export function AllTicketsPage() {
                             value={categoryFilter}
                             onChange={(event) => setCategoryFilter(event.target.value)}
                         >
-                            <option>All categories</option>
-                            <option value="HARDWARE">Hardware</option>
-                            <option value="SOFTWARE">Software</option>
-                            <option value="NETWORK">Network</option>
-                            <option value="ACCESS">Access</option>
-                            <option value="SECURITY">Security</option>
-                            <option value="ACCOUNT">Account</option>
-                            <option value="OTHER">Other</option>
+                            <option value="All categories">All categories</option>
+
+                            {categories.map((category) => (
+                                <option key={category} value={category}>
+                                    {category}
+                                </option>
+                            ))}
                         </select>
                     </div>
                 </div>
@@ -2237,7 +2241,6 @@ type VoxeraSettings = {
     timezone: string;
     ticketPrefix: string;
     defaultPriority: 'Low' | 'Medium' | 'High' | 'Urgent';
-    categories: string;
     allowReopening: boolean;
     requireAssignment: boolean;
     notifyNewTicket: boolean;
@@ -2256,7 +2259,6 @@ const defaultVoxeraSettings: VoxeraSettings = {
     timezone: 'Asia/Kolkata',
     ticketPrefix: 'VXR',
     defaultPriority: 'Medium',
-    categories: 'Hardware, Software, Network, Database, Access, Other',
     allowReopening: true,
     requireAssignment: false,
     notifyNewTicket: true,
@@ -2492,22 +2494,6 @@ export function AdministrationPage() {
                                             <option value="High">High</option>
                                             <option value="Urgent">Urgent</option>
                                         </select>
-                                    </div>
-
-                                    <div className="as-field as-field-full">
-                                        <label htmlFor="as-categories">Ticket categories</label>
-                                        <textarea
-                                            id="as-categories"
-                                            rows={3}
-                                            value={settings.categories}
-                                            onChange={(event) =>
-                                                updateSetting('categories', event.target.value)
-                                            }
-                                        />
-                                        <small>
-                                            Separate categories with commas. This is demo
-                                            configuration and does not change the ticket forms.
-                                        </small>
                                     </div>
                                 </div>
                             </div>

@@ -6,12 +6,13 @@ import {
   getTicket,
   getTicketComments,
   getTickets,
+  getActiveTicketCategories,
 } from './api/ticketApi';
 import type {
-  TicketCategory,
   TicketCommentResponse,
   TicketPriority as ApiTicketPriority,
   TicketResponse,
+  TicketCategoryResponse,
 } from './api/ticketTypes';
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from './auth/useAuth';
@@ -56,19 +57,12 @@ const PRIORITY_LABELS: Record<TicketResponse['priority'], TicketPriority> = {
   CRITICAL: 'Critical',
 };
 
-function formatEnumLabel(value: string): string {
-  return value
-    .split('_')
-    .map((part) => part.charAt(0) + part.slice(1).toLowerCase())
-    .join(' ');
-}
-
 function mapTicketResponse(ticket: TicketResponse): Ticket {
   return {
     id: ticket.ticketId,
     number: ticket.ticketNumber,
     title: ticket.title,
-    category: formatEnumLabel(ticket.category),
+    category: ticket.category,
     status: STATUS_LABELS[ticket.status],
     priority: PRIORITY_LABELS[ticket.priority],
     created: new Date(ticket.createdAt).toLocaleDateString(undefined, {
@@ -634,6 +628,47 @@ export function CreateTicketPage() {
 
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [categories, setCategories] = useState<TicketCategoryResponse[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoryLoadError, setCategoryLoadError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadCategories() {
+      if (!accessToken) {
+        setCategoryLoadError('Your session is unavailable. Please sign in again.');
+        setCategoriesLoading(false);
+        return;
+      }
+
+      try {
+        const response = await getActiveTicketCategories(accessToken);
+
+        if (active) {
+          setCategories(response);
+        }
+      } catch (err) {
+        if (active) {
+          setCategoryLoadError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load ticket categories.',
+          );
+        }
+      } finally {
+        if (active) {
+          setCategoriesLoading(false);
+        }
+      }
+    }
+
+    loadCategories();
+
+    return () => {
+      active = false;
+    };
+  }, [accessToken]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -651,8 +686,18 @@ export function CreateTicketPage() {
     const priority = String(formData.get('priority') ?? '');
     const description = String(formData.get('description') ?? '').trim();
 
-    if (!title || !description || !category || !priority) {
+    if (!title || !description || !priority) {
       setMessage('Please complete all required fields.');
+      return;
+    }
+
+    if (categoriesLoading || categories.length === 0) {
+      setMessage('Ticket categories are unavailable. Please try again later.');
+      return;
+    }
+
+    if (!category) {
+      setMessage('Please select a category.');
       return;
     }
 
@@ -664,7 +709,7 @@ export function CreateTicketPage() {
         {
           title,
           description,
-          category: category as TicketCategory,
+          category,
           priority: priority as ApiTicketPriority,
         },
         accessToken,
@@ -716,16 +761,24 @@ export function CreateTicketPage() {
             name="category"
             required
             defaultValue=""
+            disabled={categoriesLoading || categories.length === 0}
           >
-            <option value="" disabled>Select a category</option>
-            <option value="HARDWARE">Hardware</option>
-            <option value="SOFTWARE">Software</option>
-            <option value="NETWORK">Network</option>
-            <option value="ACCESS">Access</option>
-            <option value="ACCOUNT">Account</option>
-            <option value="SECURITY">Security</option>
-            <option value="OTHER">Other</option>
+            <option value="" disabled>
+              {categoriesLoading
+                ? 'Loading categories...'
+                : 'Select a category'}
+            </option>
+
+            {categories.map((category) => (
+              <option key={category.categoryId} value={category.categoryId}>
+                {category.name}
+              </option>
+            ))}
           </select>
+
+          {categoryLoadError && (
+            <p role="alert">{categoryLoadError}</p>
+          )}
 
           <label htmlFor="ticket-priority">Priority *</label>
           <select

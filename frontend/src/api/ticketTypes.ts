@@ -12,15 +12,6 @@ export type TicketPriority =
   | 'HIGH'
   | 'CRITICAL';
 
-export type TicketCategory =
-  | 'HARDWARE'
-  | 'SOFTWARE'
-  | 'NETWORK'
-  | 'ACCESS'
-  | 'SECURITY'
-  | 'ACCOUNT'
-  | 'OTHER';
-
 export interface TicketResponse {
   ticketId: string;
   ticketNumber: string;
@@ -28,7 +19,8 @@ export interface TicketResponse {
   description: string;
   status: TicketStatus;
   priority: TicketPriority;
-  category: TicketCategory;
+  categoryId: string;
+  category: string;
   createdBy: string;
   assignedTo: string | null;
   assignedTeam: string | null;
@@ -42,7 +34,7 @@ export interface CreateTicketRequest {
   title: string;
   description: string;
   priority: TicketPriority;
-  category: TicketCategory;
+  category: string;
 }
 
 export interface CreateTicketCommentRequest {
@@ -57,4 +49,10 @@ export interface TicketCommentResponse {
   content: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface TicketCategoryResponse {
+  categoryId: string;
+  name: string;
+  active: boolean;
 }

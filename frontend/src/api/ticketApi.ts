@@ -4,6 +4,7 @@ import type {
   CreateTicketRequest,
   TicketCommentResponse,
   TicketResponse,
+  TicketCategoryResponse
 } from './ticketTypes';
 
 export function getTickets(
@@ -126,6 +127,15 @@ export function assignTicket(
       body: { assignedTo },
       accessToken,
     },
+  );
+}
+
+export function getActiveTicketCategories(
+  accessToken: string,
+): Promise<TicketCategoryResponse[]> {
+  return apiRequest<TicketCategoryResponse[]>(
+    '/api/v1/ticket-categories/active',
+    { accessToken },
   );
 }
 
