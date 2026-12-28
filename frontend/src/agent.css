@@ -4075,10 +4075,13 @@
   margin: 8px 0;
 }
 
+/* Ticket category manager — match the Administration panel's dark/purple system. */
 .as-category-manager {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
   margin-top: 12px;
 }
 
@@ -4087,42 +4090,86 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
-.as-category-create input,
-.as-category-row input {
+.as-category-create { width: 100%; }
+
+.as-category-manager input {
+  box-sizing: border-box;
   min-width: 0;
-  flex: 1;
+  min-height: 40px;
+  padding: 10px 11px;
+  border: 1px solid #34344c;
+  border-radius: 8px;
+  outline: none;
+  background: #1d1c2c;
+  color: #e3e1f0;
+  font: inherit;
+  font-size: 10px;
+  transition: border-color .15s;
 }
+
+.as-category-manager input::placeholder { color: #77778f; }
+.as-category-manager input:focus { border-color: #7767ba; }
+.as-category-create input,
+.as-category-row input { flex: 1; }
+
+.as-category-manager button {
+  min-height: 36px;
+  flex-shrink: 0;
+  padding: 0 13px;
+  border: 1px solid #65569c;
+  border-radius: 7px;
+  background: linear-gradient(110deg, #51427f, #40365f);
+  color: #f0edff;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter .15s;
+}
+
+.as-category-manager button:hover:not(:disabled) { filter: brightness(1.15); }
+.as-category-manager button:focus-visible,
+.as-category-manager input:focus-visible {
+  outline: 2px solid #a99aff;
+  outline-offset: 2px;
+}
+.as-category-manager button:disabled { opacity: .45; cursor: not-allowed; }
 
 .as-category-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  width: 100%;
+  min-width: 0;
 }
 
 .as-category-row {
+  box-sizing: border-box;
   justify-content: space-between;
-  padding: 12px;
-  border: 1px solid var(--border-color, #e5e7eb);
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #34344c;
   border-radius: 8px;
+  background: #1b1a29;
 }
 
 .as-category-name {
   display: flex;
   align-items: center;
   flex: 1;
+  min-width: 0;
   gap: 10px;
 }
 
-.as-category-name span {
-  font-size: 12px;
-}
+.as-category-name span { font-size: 10px; line-height: 1.5; }
+.as-category-name .active { color: #83d6ad; }
+.as-category-name .inactive { color: #85859e; }
 
-.as-category-name .active {
-  color: #16834a;
-}
-
-.as-category-name .inactive {
-  color: #888;
+@media (max-width: 550px) {
+  .as-category-row { align-items: flex-start; flex-wrap: wrap; }
+  .as-category-name { flex-basis: 100%; }
+  .as-category-row button { flex: 1; }
 }
