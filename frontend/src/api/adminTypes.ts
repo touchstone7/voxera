@@ -17,3 +17,39 @@ export interface AdminUserFilters {
     role?: UserRole;
     status?: UserStatus;
 }
+
+
+export type AdminTicketPriority =
+    | 'LOW'
+    | 'MEDIUM'
+    | 'HIGH'
+    | 'CRITICAL';
+
+export interface WorkspaceSettingsResponse {
+    workspaceName: string;
+    organization: string;
+    timezone: string;
+    ticketPrefix: string;
+    defaultPriority: AdminTicketPriority;
+    requireAssignment: boolean;
+    allowReopening: boolean;
+    updatedAt: string;
+}
+
+export interface UpdateWorkspaceSettingsRequest {
+    workspaceName?: string;
+    organization?: string;
+    timezone?: string;
+    ticketPrefix?: string;
+    defaultPriority?: AdminTicketPriority;
+    requireAssignment?: boolean;
+    allowReopening?: boolean;
+}
+
+export interface TicketCategoryResponse {
+    categoryId: string;
+    name: string;
+    active: boolean;
+    createdAt: string;
+    updatedAt: string;
+}
