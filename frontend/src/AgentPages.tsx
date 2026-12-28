@@ -17,6 +17,19 @@ import type {
     TicketCommentResponse,
     TicketCategoryResponse,
 } from './api/ticketTypes';
+
+import {
+    getAdminUsers,
+    updateAdminUserRole,
+    updateAdminUserStatus,
+} from './api/adminApi';
+
+import type {
+    UserManagementResponse,
+    UserRole,
+    UserStatus,
+} from './api/adminTypes';
+
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from './auth/useAuth';
 import './agent.css';
@@ -1907,165 +1920,183 @@ export function TicketAssignmentPage() {
     );
 }
 
-type ManagedUser = {
-    id: string;
-    name: string;
-    email: string;
-    initials: string;
-    department: string;
-    role: 'EMPLOYEE' | 'AGENT' | 'ADMIN';
-    status: 'ACTIVE' | 'INACTIVE';
-    joined: string;
-    lastActive: string;
-};
 
-const initialUsers: ManagedUser[] = [
-    {
-        id: 'USR-1001',
-        name: 'Alex Morgan',
-        email: 'alex.morgan@voxera.demo',
-        initials: 'AM',
-        department: 'IT Support',
-        role: 'AGENT',
-        status: 'ACTIVE',
-        joined: 'Jan 12, 2026',
-        lastActive: 'Online now',
-    },
-    {
-        id: 'USR-1002',
-        name: 'Jordan Davis',
-        email: 'jordan.davis@voxera.demo',
-        initials: 'JD',
-        department: 'Operations',
-        role: 'EMPLOYEE',
-        status: 'ACTIVE',
-        joined: 'Feb 04, 2026',
-        lastActive: '12 minutes ago',
-    },
-    {
-        id: 'USR-1003',
-        name: 'Priya Shah',
-        email: 'priya.shah@voxera.demo',
-        initials: 'PS',
-        department: 'IT Support',
-        role: 'AGENT',
-        status: 'ACTIVE',
-        joined: 'Feb 18, 2026',
-        lastActive: 'Online now',
-    },
-    {
-        id: 'USR-1004',
-        name: 'Daniel Kim',
-        email: 'daniel.kim@voxera.demo',
-        initials: 'DK',
-        department: 'IT Support',
-        role: 'AGENT',
-        status: 'ACTIVE',
-        joined: 'Mar 02, 2026',
-        lastActive: '1 hour ago',
-    },
-    {
-        id: 'USR-1005',
-        name: 'Olivia Martinez',
-        email: 'olivia.martinez@voxera.demo',
-        initials: 'OM',
-        department: 'Finance',
-        role: 'EMPLOYEE',
-        status: 'ACTIVE',
-        joined: 'Mar 14, 2026',
-        lastActive: 'Yesterday',
-    },
-    {
-        id: 'USR-1006',
-        name: 'Ethan Wilson',
-        email: 'ethan.wilson@voxera.demo',
-        initials: 'EW',
-        department: 'Human Resources',
-        role: 'EMPLOYEE',
-        status: 'INACTIVE',
-        joined: 'Apr 09, 2026',
-        lastActive: 'Oct 12, 2026',
-    },
-    {
-        id: 'USR-1007',
-        name: 'Sophia Chen',
-        email: 'sophia.chen@voxera.demo',
-        initials: 'SC',
-        department: 'Administration',
-        role: 'ADMIN',
-        status: 'ACTIVE',
-        joined: 'Jan 08, 2026',
-        lastActive: 'Online now',
-    },
-    {
-        id: 'USR-1008',
-        name: 'Noah Patel',
-        email: 'noah.patel@voxera.demo',
-        initials: 'NP',
-        department: 'Sales',
-        role: 'EMPLOYEE',
-        status: 'INACTIVE',
-        joined: 'May 21, 2026',
-        lastActive: 'Sep 28, 2026',
-    },
-];
+type ManagedUser = UserManagementResponse;
 
 export function UserManagementPage() {
-    const [users, setUsers] = useState(initialUsers);
+    const { accessToken } = useAuth();
+
+    const [users, setUsers] = useState<ManagedUser[]>([]);
+    const [allUsers, setAllUsers] = useState<ManagedUser[]>([]);
     const [search, setSearch] = useState('');
-    const [roleFilter, setRoleFilter] = useState('ALL');
-    const [statusFilter, setStatusFilter] = useState('ALL');
-    const [selectedUserId, setSelectedUserId] = useState<string | null>(
-        initialUsers[0].id,
-    );
+    const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
+    const [statusFilter, setStatusFilter] = useState<'ALL' | UserStatus>('ALL');
+    const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
-    const filteredUsers = useMemo(() => {
-        const query = search.trim().toLowerCase();
+    const [loading, setLoading] = useState(true);
+    const [statsLoading, setStatsLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [mutationError, setMutationError] = useState('');
+    const [mutatingUserId, setMutatingUserId] = useState<string | null>(null);
+    const [reloadKey, setReloadKey] = useState(0);
 
-        return users.filter((user) => {
-            const matchesSearch =
-                !query ||
-                user.name.toLowerCase().includes(query) ||
-                user.email.toLowerCase().includes(query) ||
-                user.id.toLowerCase().includes(query) ||
-                user.department.toLowerCase().includes(query);
+    // Fetch the complete user list for the global statistics.
+    useEffect(() => {
+        let active = true;
 
-            const matchesRole =
-                roleFilter === 'ALL' || user.role === roleFilter;
+        async function loadAllUsers() {
+            if (!accessToken) {
+                setStatsLoading(false);
+                return;
+            }
 
-            const matchesStatus =
-                statusFilter === 'ALL' || user.status === statusFilter;
+            setStatsLoading(true);
 
-            return matchesSearch && matchesRole && matchesStatus;
-        });
-    }, [users, search, roleFilter, statusFilter]);
+            try {
+                const response = await getAdminUsers(accessToken);
+
+                if (active) {
+                    setAllUsers(response);
+                }
+            } catch (err) {
+                if (active) {
+                    setMutationError(
+                        err instanceof Error
+                            ? err.message
+                            : 'Unable to load user statistics.',
+                    );
+                }
+            } finally {
+                if (active) {
+                    setStatsLoading(false);
+                }
+            }
+        }
+
+        loadAllUsers();
+
+        return () => {
+            active = false;
+        };
+    }, [accessToken, reloadKey]);
+
+    // Fetch the table using the backend's search and filter parameters.
+    useEffect(() => {
+        let active = true;
+
+        async function loadUsers() {
+            if (!accessToken) {
+                setError('Your session is unavailable. Please sign in again.');
+                setLoading(false);
+                return;
+            }
+
+            setLoading(true);
+            setError('');
+
+            try {
+                const response = await getAdminUsers(
+                    accessToken,
+                    {
+                        search: search.trim() || undefined,
+                        role: roleFilter === 'ALL' ? undefined : roleFilter,
+                        status: statusFilter === 'ALL' ? undefined : statusFilter,
+                    },
+                );
+
+                if (active) {
+                    setUsers(response);
+                    setSelectedUserId((currentId) => {
+                        if (currentId && response.some((user) => user.id === currentId)) {
+                            return currentId;
+                        }
+
+                        return response[0]?.id ?? null;
+                    });
+                }
+            } catch (err) {
+                if (active) {
+                    setError(
+                        err instanceof Error
+                            ? err.message
+                            : 'Unable to load workspace users.',
+                    );
+                }
+            } finally {
+                if (active) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        const timeoutId = window.setTimeout(loadUsers, 300);
+
+        return () => {
+            active = false;
+            window.clearTimeout(timeoutId);
+        };
+    }, [accessToken, search, roleFilter, statusFilter, reloadKey]);
 
     const selectedUser =
         users.find((user) => user.id === selectedUserId) ?? null;
 
-    const activeCount = users.filter((user) => user.status === 'ACTIVE').length;
-    const agentCount = users.filter((user) => user.role === 'AGENT').length;
-    const adminCount = users.filter((user) => user.role === 'ADMIN').length;
+    const activeCount = allUsers.filter(
+        (user) => user.status === 'ACTIVE',
+    ).length;
 
-    function updateUserRole(userId: string, role: ManagedUser['role']) {
-        setUsers((current) =>
-            current.map((user) =>
-                user.id === userId ? { ...user, role } : user,
-            ),
-        );
+    const agentCount = allUsers.filter(
+        (user) => user.role === 'AGENT',
+    ).length;
+
+    const adminCount = allUsers.filter(
+        (user) => user.role === 'ADMIN',
+    ).length;
+
+    async function updateUserRole(userId: string, role: UserRole) {
+        if (!accessToken || mutatingUserId) {
+            return;
+        }
+
+        setMutatingUserId(userId);
+        setMutationError('');
+
+        try {
+            await updateAdminUserRole(userId, role, accessToken);
+            setReloadKey((current) => current + 1);
+        } catch (err) {
+            setMutationError(
+                err instanceof Error
+                    ? err.message
+                    : 'Unable to update the user role.',
+            );
+        } finally {
+            setMutatingUserId(null);
+        }
     }
 
-    function toggleUserStatus(userId: string) {
-        setUsers((current) =>
-            current.map((user) =>
-                user.id === userId
-                    ? {
-                        ...user,
-                        status: user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
-                    }
-                    : user,
-            ),
-        );
+    async function toggleUserStatus(user: ManagedUser) {
+        if (!accessToken || mutatingUserId) {
+            return;
+        }
+
+        const nextStatus: UserStatus =
+            user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+
+        setMutatingUserId(user.id);
+        setMutationError('');
+
+        try {
+            await updateAdminUserStatus(user.id, nextStatus, accessToken);
+            setReloadKey((current) => current + 1);
+        } catch (err) {
+            setMutationError(
+                err instanceof Error
+                    ? err.message
+                    : 'Unable to update the user status.',
+            );
+        } finally {
+            setMutatingUserId(null);
+        }
     }
 
     return (
@@ -2077,22 +2108,22 @@ export function UserManagementPage() {
                 <div className="um-stats">
                     <div className="um-stat-card">
                         <span className="um-stat-label">TOTAL USERS</span>
-                        <strong>{users.length}</strong>
+                        <strong>{statsLoading ? '—' : allUsers.length}</strong>
                         <span className="um-stat-note">Registered accounts</span>
                     </div>
                     <div className="um-stat-card">
                         <span className="um-stat-label">ACTIVE USERS</span>
-                        <strong>{activeCount}</strong>
+                        <strong>{statsLoading ? '—' : activeCount}</strong>
                         <span className="um-stat-note">Currently enabled</span>
                     </div>
                     <div className="um-stat-card">
                         <span className="um-stat-label">SUPPORT AGENTS</span>
-                        <strong>{agentCount}</strong>
+                        <strong>{statsLoading ? '—' : agentCount}</strong>
                         <span className="um-stat-note">Agent accounts</span>
                     </div>
                     <div className="um-stat-card">
                         <span className="um-stat-label">ADMINISTRATORS</span>
-                        <strong>{adminCount}</strong>
+                        <strong>{statsLoading ? '—' : adminCount}</strong>
                         <span className="um-stat-note">Admin accounts</span>
                     </div>
                 </div>
@@ -2112,7 +2143,9 @@ export function UserManagementPage() {
                         <select
                             aria-label="Filter by role"
                             value={roleFilter}
-                            onChange={(event) => setRoleFilter(event.target.value)}
+                            onChange={(event) =>
+                                setRoleFilter(event.target.value as 'ALL' | UserRole)
+                            }
                         >
                             <option value="ALL">All roles</option>
                             <option value="EMPLOYEE">Employee</option>
@@ -2123,7 +2156,9 @@ export function UserManagementPage() {
                         <select
                             aria-label="Filter by status"
                             value={statusFilter}
-                            onChange={(event) => setStatusFilter(event.target.value)}
+                            onChange={(event) =>
+                                setStatusFilter(event.target.value as 'ALL' | UserStatus)
+                            }
                         >
                             <option value="ALL">All statuses</option>
                             <option value="ACTIVE">Active</option>
@@ -2132,16 +2167,31 @@ export function UserManagementPage() {
                     </div>
                 </div>
 
+                {mutationError && (
+                    <div className="um-demo-notice" role="alert">
+                        <span>ⓘ</span>
+                        {mutationError}
+                    </div>
+                )}
+
+                {error && (
+                    <div className="um-demo-notice" role="alert">
+                        <span>ⓘ</span>
+                        {error}
+                    </div>
+                )}
+
                 <div className="um-content">
                     <div className="um-table-card">
                         <div className="um-table-heading">
                             <div>
                                 <h2>Workspace users</h2>
                                 <p>
-                                    {filteredUsers.length} of {users.length} users
+                                    {loading
+                                        ? 'Loading users...'
+                                        : `${users.length} matching users`}
                                 </p>
                             </div>
-                            <span className="um-demo-tag">DEMO DATA</span>
                         </div>
 
                         <div className="um-table-scroll">
@@ -2156,7 +2206,7 @@ export function UserManagementPage() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {filteredUsers.map((user) => (
+                                    {!loading && users.map((user) => (
                                         <tr
                                             key={user.id}
                                             className={
@@ -2179,9 +2229,7 @@ export function UserManagementPage() {
                                                 </span>
                                             </td>
                                             <td>
-                                                <span
-                                                    className={`um-status ${user.status.toLowerCase()}`}
-                                                >
+                                                <span className={`um-status ${user.status.toLowerCase()}`}>
                                                     <span />
                                                     {user.status === 'ACTIVE' ? 'Active' : 'Inactive'}
                                                 </span>
@@ -2202,7 +2250,15 @@ export function UserManagementPage() {
                                         </tr>
                                     ))}
 
-                                    {filteredUsers.length === 0 && (
+                                    {loading && (
+                                        <tr>
+                                            <td colSpan={5} className="um-empty">
+                                                Loading users...
+                                            </td>
+                                        </tr>
+                                    )}
+
+                                    {!loading && users.length === 0 && (
                                         <tr>
                                             <td colSpan={5} className="um-empty">
                                                 <strong>No users found</strong>
@@ -2229,9 +2285,7 @@ export function UserManagementPage() {
                                     </div>
                                     <h2>{selectedUser.name}</h2>
                                     <p>{selectedUser.email}</p>
-                                    <span
-                                        className={`um-status ${selectedUser.status.toLowerCase()}`}
-                                    >
+                                    <span className={`um-status ${selectedUser.status.toLowerCase()}`}>
                                         <span />
                                         {selectedUser.status === 'ACTIVE' ? 'Active' : 'Inactive'}
                                     </span>
@@ -2250,7 +2304,7 @@ export function UserManagementPage() {
                                     </div>
                                     <div>
                                         <span>Last active</span>
-                                        <strong>{selectedUser.lastActive}</strong>
+                                        <strong />
                                     </div>
                                 </div>
 
@@ -2261,10 +2315,11 @@ export function UserManagementPage() {
                                     <select
                                         id="um-role-select"
                                         value={selectedUser.role}
+                                        disabled={mutatingUserId !== null}
                                         onChange={(event) =>
                                             updateUserRole(
                                                 selectedUser.id,
-                                                event.target.value as ManagedUser['role'],
+                                                event.target.value as UserRole,
                                             )
                                         }
                                     >
@@ -2295,21 +2350,27 @@ export function UserManagementPage() {
                                                 ? 'um-deactivate-button'
                                                 : 'um-activate-button'
                                         }
-                                        onClick={() => toggleUserStatus(selectedUser.id)}
+                                        disabled={mutatingUserId !== null}
+                                        onClick={() => toggleUserStatus(selectedUser)}
                                     >
-                                        {selectedUser.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                                        {mutatingUserId === selectedUser.id
+                                            ? 'Saving...'
+                                            : selectedUser.status === 'ACTIVE'
+                                                ? 'Deactivate'
+                                                : 'Activate'}
                                     </button>
-                                </div>
-
-                                <div className="um-demo-notice">
-                                    <span>ⓘ</span>
-                                    Changes are simulated and will reset when the page reloads.
                                 </div>
                             </>
                         ) : (
                             <div className="um-no-selection">
-                                <strong>Select a user</strong>
-                                <span>Choose a user from the list to view their details.</span>
+                                <strong>
+                                    {loading ? 'Loading user details...' : 'Select a user'}
+                                </strong>
+                                <span>
+                                    {loading
+                                        ? 'Please wait while the user list loads.'
+                                        : 'Choose a user from the list to view their details.'}
+                                </span>
                             </div>
                         )}
                     </aside>
@@ -2318,6 +2379,7 @@ export function UserManagementPage() {
         </AgentLayout>
     );
 }
+
 
 type SettingsSection =
     | 'General'
