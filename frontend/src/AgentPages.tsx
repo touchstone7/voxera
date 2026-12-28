@@ -19,15 +19,25 @@ import type {
 } from './api/ticketTypes';
 
 import {
+    getWorkspaceSettings,
+    updateWorkspaceSettings,
+    getAdminTicketCategories,
+    createTicketCategory,
+    renameTicketCategory,
+    activateTicketCategory,
+    deactivateTicketCategory,
     getAdminUsers,
-    updateAdminUserRole,
     updateAdminUserStatus,
+    updateAdminUserRole
 } from './api/adminApi';
 
 import type {
     UserManagementResponse,
     UserRole,
     UserStatus,
+    WorkspaceSettingsResponse,
+    AdminTicketCategoryResponse,
+    AdminTicketPriority,
 } from './api/adminTypes';
 
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
@@ -2456,11 +2466,127 @@ const settingsNavigation: {
         },
     ];
 
+
+function toUiPriority(priority: AdminTicketPriority): VoxeraSettings['defaultPriority'] {
+    const priorities: Record<AdminTicketPriority, VoxeraSettings['defaultPriority']> = {
+        LOW: 'Low',
+        MEDIUM: 'Medium',
+        HIGH: 'High',
+        CRITICAL: 'Urgent',
+    };
+
+    return priorities[priority];
+}
+
+function toApiPriority(priority: VoxeraSettings['defaultPriority']): AdminTicketPriority {
+    const priorities: Record<VoxeraSettings['defaultPriority'], AdminTicketPriority> = {
+        Low: 'LOW',
+        Medium: 'MEDIUM',
+        High: 'HIGH',
+        Urgent: 'CRITICAL',
+    };
+
+    return priorities[priority];
+}
+
+function toUiSettings(response: WorkspaceSettingsResponse): VoxeraSettings {
+    return {
+        ...defaultVoxeraSettings,
+        workspaceName: response.workspaceName,
+        organization: response.organization,
+        timezone: response.timezone,
+        ticketPrefix: response.ticketPrefix,
+        defaultPriority: toUiPriority(response.defaultPriority),
+        allowReopening: response.allowReopening,
+        requireAssignment: response.requireAssignment,
+    };
+}
+
 export function AdministrationPage() {
+    const { accessToken } = useAuth();
+
     const [activeSection, setActiveSection] =
         useState<SettingsSection>('General');
     const [settings, setSettings] = useState(defaultVoxeraSettings);
     const [saveMessage, setSaveMessage] = useState('');
+    const [settingsLoading, setSettingsLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [settingsError, setSettingsError] = useState('');
+
+    const [categories, setCategories] = useState<AdminTicketCategoryResponse[]>([]);
+    const [categoriesLoading, setCategoriesLoading] = useState(false);
+    const [categoryError, setCategoryError] = useState('');
+    const [newCategoryName, setNewCategoryName] = useState('');
+    const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+    const [editingCategoryName, setEditingCategoryName] = useState('');
+
+    useEffect(() => {
+        if (!accessToken) return;
+
+        let cancelled = false;
+
+        async function loadSettings() {
+            setSettingsLoading(true);
+            setSettingsError('');
+
+            try {
+                const response = await getWorkspaceSettings(accessToken!);
+
+                if (!cancelled) {
+                    setSettings(toUiSettings(response));
+                }
+            } catch (error) {
+                if (!cancelled) {
+                    setSettingsError(
+                        error instanceof Error
+                            ? error.message
+                            : 'Unable to load workspace settings.',
+                    );
+                }
+            } finally {
+                if (!cancelled) setSettingsLoading(false);
+            }
+        }
+
+        void loadSettings();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [accessToken]);
+
+    useEffect(() => {
+        if (!accessToken || activeSection !== 'Tickets') return;
+
+        let cancelled = false;
+
+        async function loadCategories() {
+            setCategoriesLoading(true);
+            setCategoryError('');
+
+            try {
+                const response = await getAdminTicketCategories(accessToken!);
+
+                if (!cancelled) setCategories(response);
+            } catch (error) {
+                if (!cancelled) {
+                    setCategoryError(
+                        error instanceof Error
+                            ? error.message
+                            : 'Unable to load ticket categories.',
+                    );
+                }
+            } finally {
+                if (!cancelled) setCategoriesLoading(false);
+            }
+        }
+
+        void loadCategories();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [accessToken, activeSection]);
 
     function updateSetting<K extends keyof VoxeraSettings>(
         key: K,
@@ -2468,6 +2594,7 @@ export function AdministrationPage() {
     ) {
         setSettings((current) => ({ ...current, [key]: value }));
         setSaveMessage('');
+        setSettingsError('');
     }
 
     function toggleSetting(key: keyof VoxeraSettings) {
@@ -2478,8 +2605,108 @@ export function AdministrationPage() {
         }
     }
 
-    function saveSettings() {
-        setSaveMessage('Your changes have been saved in this demo session.');
+    async function saveSettings() {
+        if (!accessToken || saving) return;
+
+        // Notifications and Voice Agent are intentionally outside this integration.
+        if (activeSection === 'Notifications' || activeSection === 'Voice Agent') {
+            setSaveMessage('These settings are not connected to the backend yet.');
+            return;
+        }
+
+        setSaving(true);
+        setSettingsError('');
+        setSaveMessage('');
+
+        try {
+            const response = await updateWorkspaceSettings(accessToken, {
+                workspaceName: settings.workspaceName.trim(),
+                organization: settings.organization.trim(),
+                timezone: settings.timezone,
+                ticketPrefix: settings.ticketPrefix.trim().toUpperCase(),
+                defaultPriority: toApiPriority(settings.defaultPriority),
+                allowReopening: settings.allowReopening,
+                requireAssignment: settings.requireAssignment,
+            });
+
+            setSettings(toUiSettings(response));
+            setSaveMessage('Settings saved successfully.');
+        } catch (error) {
+            setSettingsError(
+                error instanceof Error
+                    ? error.message
+                    : 'Unable to save workspace settings.',
+            );
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function handleCreateCategory() {
+        const name = newCategoryName.trim();
+
+        if (!accessToken || !name) return;
+
+        setCategoryError('');
+
+        try {
+            const created = await createTicketCategory(accessToken, name);
+            setCategories((current) => [...current, created]);
+            setNewCategoryName('');
+        } catch (error) {
+            setCategoryError(
+                error instanceof Error ? error.message : 'Unable to create category.',
+            );
+        }
+    }
+
+    async function handleRenameCategory(categoryId: string) {
+        const name = editingCategoryName.trim();
+
+        if (!accessToken || !name) return;
+
+        setCategoryError('');
+
+        try {
+            const updated = await renameTicketCategory(accessToken, categoryId, name);
+
+            setCategories((current) =>
+                current.map((category) =>
+                    category.categoryId === categoryId ? updated : category,
+                ),
+            );
+
+            setEditingCategoryId(null);
+            setEditingCategoryName('');
+        } catch (error) {
+            setCategoryError(
+                error instanceof Error ? error.message : 'Unable to rename category.',
+            );
+        }
+    }
+
+    async function handleToggleCategory(category: AdminTicketCategoryResponse) {
+        if (!accessToken) return;
+
+        setCategoryError('');
+
+        try {
+            const updated = category.active
+                ? await deactivateTicketCategory(accessToken, category.categoryId)
+                : await activateTicketCategory(accessToken, category.categoryId);
+
+            setCategories((current) =>
+                current.map((item) =>
+                    item.categoryId === category.categoryId ? updated : item,
+                ),
+            );
+        } catch (error) {
+            setCategoryError(
+                error instanceof Error
+                    ? error.message
+                    : 'Unable to update category status.',
+            );
+        }
     }
 
     const currentNavigation = settingsNavigation.find(
@@ -2500,7 +2727,7 @@ export function AdministrationPage() {
                     </div>
                     <span className="as-demo-indicator">
                         <span />
-                        DEMO CONFIGURATION
+                        LIVE WORKSPACE SETTINGS
                     </span>
                 </div>
 
@@ -2530,7 +2757,7 @@ export function AdministrationPage() {
 
                         <div className="as-navigation-note">
                             <span>ⓘ</span>
-                            Settings are currently managed in demo mode.
+                            General, ticket and workflow settings are saved to the workspace.
                         </div>
                     </aside>
 
@@ -2545,7 +2772,19 @@ export function AdministrationPage() {
                             </span>
                         </div>
 
-                        {activeSection === 'General' && (
+                        {settingsLoading && (
+                            <div className="as-section-content">
+                                <p>Loading workspace settings...</p>
+                            </div>
+                        )}
+
+                        {settingsError && (
+                            <div className="as-section-content">
+                                <p role="alert" className="as-error-message">{settingsError}</p>
+                            </div>
+                        )}
+
+                        {!settingsLoading && activeSection === 'General' && (
                             <div className="as-section-content">
                                 <div className="as-group-heading">
                                     <h3>Workspace information</h3>
@@ -2606,7 +2845,7 @@ export function AdministrationPage() {
                             </div>
                         )}
 
-                        {activeSection === 'Tickets' && (
+                        {!settingsLoading && activeSection === 'Tickets' && (
                             <div className="as-section-content">
                                 <div className="as-group-heading">
                                     <h3>Ticket defaults</h3>
@@ -2618,7 +2857,7 @@ export function AdministrationPage() {
                                         <label htmlFor="as-prefix">Ticket number prefix</label>
                                         <input
                                             id="as-prefix"
-                                            maxLength={6}
+                                            maxLength={10}
                                             value={settings.ticketPrefix}
                                             onChange={(event) =>
                                                 updateSetting(
@@ -2649,10 +2888,109 @@ export function AdministrationPage() {
                                         </select>
                                     </div>
                                 </div>
+                                <div className="as-group-heading as-group-secondary">
+                                    <h3>Ticket categories</h3>
+                                    <p>Manage the categories employees can select when creating tickets.</p>
+                                </div>
+
+                                <div className="as-category-manager">
+                                    <div className="as-category-create">
+                                        <input
+                                            type="text"
+                                            value={newCategoryName}
+                                            maxLength={100}
+                                            placeholder="Enter a category name"
+                                            onChange={(event) => setNewCategoryName(event.target.value)}
+                                            onKeyDown={(event) => {
+                                                if (event.key === 'Enter') {
+                                                    void handleCreateCategory();
+                                                }
+                                            }}
+                                        />
+                                        <button
+                                            type="button"
+                                            disabled={!newCategoryName.trim()}
+                                            onClick={() => void handleCreateCategory()}
+                                        >
+                                            Add category
+                                        </button>
+                                    </div>
+
+                                    {categoryError && (
+                                        <p role="alert" className="as-error-message">{categoryError}</p>
+                                    )}
+
+                                    {categoriesLoading ? (
+                                        <p>Loading categories...</p>
+                                    ) : categories.length === 0 ? (
+                                        <p>No categories found.</p>
+                                    ) : (
+                                        <div className="as-category-list">
+                                            {categories.map((category) => (
+                                                <div className="as-category-row" key={category.categoryId}>
+                                                    {editingCategoryId === category.categoryId ? (
+                                                        <>
+                                                            <input
+                                                                type="text"
+                                                                value={editingCategoryName}
+                                                                maxLength={100}
+                                                                onChange={(event) =>
+                                                                    setEditingCategoryName(event.target.value)
+                                                                }
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                disabled={!editingCategoryName.trim()}
+                                                                onClick={() =>
+                                                                    void handleRenameCategory(category.categoryId)
+                                                                }
+                                                            >
+                                                                Save
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setEditingCategoryId(null);
+                                                                    setEditingCategoryName('');
+                                                                }}
+                                                            >
+                                                                Cancel
+                                                            </button>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <div className="as-category-name">
+                                                                <strong>{category.name}</strong>
+                                                                <span className={category.active ? 'active' : 'inactive'}>
+                                                                    {category.active ? 'Active' : 'Inactive'}
+                                                                </span>
+                                                            </div>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setEditingCategoryId(category.categoryId);
+                                                                    setEditingCategoryName(category.name);
+                                                                }}
+                                                            >
+                                                                Rename
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => void handleToggleCategory(category)}
+                                                            >
+                                                                {category.active ? 'Deactivate' : 'Activate'}
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         )}
 
-                        {activeSection === 'Workflow' && (
+                        {!settingsLoading && activeSection === 'Workflow' && (
                             <div className="as-section-content">
                                 <div className="as-group-heading">
                                     <h3>Ticket lifecycle</h3>
@@ -2894,9 +3232,10 @@ export function AdministrationPage() {
                             <button
                                 type="button"
                                 className="as-save-button"
-                                onClick={saveSettings}
+                                onClick={() => void saveSettings()}
+                                disabled={saving || settingsLoading}
                             >
-                                Save Changes <span>→</span>
+                                {saving ? 'Saving...' : 'Save Changes'} <span>→</span>
                             </button>
                         </div>
                     </section>

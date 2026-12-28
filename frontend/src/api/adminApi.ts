@@ -6,7 +6,7 @@ import type {
     UserStatus,
     WorkspaceSettingsResponse,
     UpdateWorkspaceSettingsRequest,
-    TicketCategoryResponse,
+    AdminTicketCategoryResponse,
 } from './adminTypes';
 
 export function getAdminUsers(
@@ -91,8 +91,8 @@ export function updateWorkspaceSettings(
 
 export function getAdminTicketCategories(
     accessToken: string,
-): Promise<TicketCategoryResponse[]> {
-    return apiRequest<TicketCategoryResponse[]>(
+): Promise<AdminTicketCategoryResponse[]> {
+    return apiRequest<AdminTicketCategoryResponse[]>(
         '/api/v1/ticket-categories',
         { accessToken },
     );
@@ -101,14 +101,10 @@ export function getAdminTicketCategories(
 export function createTicketCategory(
     accessToken: string,
     name: string,
-): Promise<TicketCategoryResponse> {
-    return apiRequest<TicketCategoryResponse>(
+): Promise<AdminTicketCategoryResponse> {
+    return apiRequest<AdminTicketCategoryResponse>(
         '/api/v1/ticket-categories',
-        {
-            method: 'POST',
-            accessToken,
-            body: { name },
-        },
+        { method: 'POST', accessToken, body: { name } },
     );
 }
 
@@ -116,39 +112,29 @@ export function renameTicketCategory(
     accessToken: string,
     categoryId: string,
     name: string,
-): Promise<TicketCategoryResponse> {
-    return apiRequest<TicketCategoryResponse>(
+): Promise<AdminTicketCategoryResponse> {
+    return apiRequest<AdminTicketCategoryResponse>(
         `/api/v1/ticket-categories/${encodeURIComponent(categoryId)}/name`,
-        {
-            method: 'PATCH',
-            accessToken,
-            body: { name },
-        },
+        { method: 'PATCH', accessToken, body: { name } },
     );
 }
 
 export function activateTicketCategory(
     accessToken: string,
     categoryId: string,
-): Promise<TicketCategoryResponse> {
-    return apiRequest<TicketCategoryResponse>(
+): Promise<AdminTicketCategoryResponse> {
+    return apiRequest<AdminTicketCategoryResponse>(
         `/api/v1/ticket-categories/${encodeURIComponent(categoryId)}/activate`,
-        {
-            method: 'PATCH',
-            accessToken,
-        },
+        { method: 'PATCH', accessToken },
     );
 }
 
 export function deactivateTicketCategory(
     accessToken: string,
     categoryId: string,
-): Promise<TicketCategoryResponse> {
-    return apiRequest<TicketCategoryResponse>(
+): Promise<AdminTicketCategoryResponse> {
+    return apiRequest<AdminTicketCategoryResponse>(
         `/api/v1/ticket-categories/${encodeURIComponent(categoryId)}/deactivate`,
-        {
-            method: 'PATCH',
-            accessToken,
-        },
+        { method: 'PATCH', accessToken },
     );
 }

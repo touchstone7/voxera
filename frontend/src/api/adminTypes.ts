@@ -46,7 +46,7 @@ export interface UpdateWorkspaceSettingsRequest {
     allowReopening?: boolean;
 }
 
-export interface TicketCategoryResponse {
+export interface AdminTicketCategoryResponse {
     categoryId: string;
     name: string;
     active: boolean;
